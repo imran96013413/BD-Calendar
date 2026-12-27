@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>বাংলা ক্যালেন্ডার</title>
+<meta name="claude:search" content="A Bangla calendar showing English, Bengali and Arabic (Hijri) dates with Bangladesh government holidays. People browse months, add notes and yearly birthday reminders, and set reminder times. Green and white mobile calendar grid.">
+<style>
+:root{--bg:#f3f7f5;--card:#fff;--ink:#10231d;--mute:#5d716a;--green:#00664f;--red:#c4233b;--line:#d8e4df;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1714;--card:#14241f;--ink:#e8f2ee;--mute:#9bb0a9;--green:#2fae8c;--red:#ff6b7d;--line:#263b34}}
+:root[data-theme=dark]{--bg:#0c1714;--card:#14241f;--ink:#e8f2ee;--mute:#9bb0a9;--green:#2fae8c;--red:#ff6b7d;--line:#263b34;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+#msg{position:fixed;left:12px;right:12px;bottom:0;margin-bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px;border-radius:12px}
+body{background:var(--bg)}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--ink);font-family:"Noto Sans Bengali",sans-serif;padding:12px;max-width:520px}
+#top{background:linear-gradient(135deg,#006a4e,#0b8f6a 60%,#c4233b 140%);color:#fff;border-radius:24px;padding:20px;font-size:1.15rem;font-weight:700;box-shadow:0 8px 20px #006a4e40}
+#top small{display:block;font-weight:400;font-size:.85rem;margin-bottom:8px;opacity:.95}
+nav{display:flex;gap:6px;align-items:center;margin:14px 0}
+nav b{flex:1;text-align:center;white-space:nowrap}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#week{padding:0 6px 6px;font-size:.85rem}
+#cal{background:var(--card);border-radius:20px;padding:6px;box-shadow:0 4px 16px #0001}
+.day{padding:5px 0;min-height:64px;line-height:1.2;border-color:transparent;border-radius:14px}
+.day b{display:block;font-size:1.2rem}
+.day small{display:block;font-size:.68rem;color:var(--mute)}
+.off b,.fri{color:var(--red)}
+.hol{background:color-mix(in srgb,var(--red) 15%,var(--card))}
+.today{background:var(--green)}
+.today b,.today small{color:#fff}
+.mine{box-shadow:inset 0 -4px #f2a900}
+#list p{margin:8px 0;padding:12px;background:var(--card);border-radius:14px;border-left:5px solid var(--red)}
+#dlg{width:92%;max-width:420px;max-height:85vh;overflow:auto;border:0;border-radius:22px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 100vmax #0008;position:fixed;inset:0;margin:auto;height:fit-content;padding:18px;z-index:5}
+#dlg input,#dlg select{width:100%;margin:5px 0;box-sizing:border-box}
+#save{background:var(--green);color:#fff}
+.row{display:flex;justify-content:space-between;gap:8px;margin:8px 0}
+[hidden]{display:none!important}
+#msg{z-index:9}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="msg" hidden></div>
+<nav><button id="prev">আগের</button><b><select id="ms"></select> <select id="ys"></select></b><button id="next">পরের</button></nav>
+<button id="now" style="width:100%;margin-bottom:10px">আজকের তারিখে যান</button>
+<div class="grid" id="week"></div>
+<div class="grid" id="cal"></div>
+<div id="list"></div>
+<p><label>আরবি তারিখ মিলিয়ে নিন: <select id="adj"><option value="-2">−২ দিন</option><option value="-1">−১ দিন</option><option value="0">০</option><option value="1">+১ দিন</option></select></label></p>
+<div id="dlg" hidden>
+<h3 id="dt"></h3><div id="items"></div>
+<input id="txt" placeholder="নোট বা নাম লিখুন">
+<select id="type"><option value="note">নোট</option><option value="birth">জন্মদিন / বার্ষিকী (প্রতি বছর)</option></select>
+<label>অ্যালার্মের সময় (ইচ্ছা হলে)<input id="time" type="time"></label>
+<div class="row"><button id="close">বন্ধ</button><button id="save">সেভ করুন</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const say=t=>{const m=$('msg');m.textContent=t+' (বন্ধ করতে চাপুন)';m.hidden=false;m.onclick=()=>m.hidden=true};
+const bn=n=>String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+const EM='জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর'.split(' ');
+const BM='বৈশাখ জ্যৈষ্ঠ আষাঢ় শ্রাবণ ভাদ্র আশ্বিন কার্তিক অগ্রহায়ণ পৌষ মাঘ ফাল্গুন চৈত্র'.split(' ');
+const HM=['মহররম','সফর','রবিউল আউয়াল','রবিউস সানি','জমাদিউল আউয়াল','জমাদিউস সানি','রজব','শাবান','রমজান','শাওয়াল','জিলকদ','জিলহজ'];
+const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n,12);
+const read=(k,v)=>{try{return JSON.parse(localStorage.getItem(k))??v}catch{return v}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{say('সেভ করা যায়নি')}};
+let adj=read('adj',-1),events=read('events',[]),view=new Date(),picked;
+
+function bangla(d){
+  let y=d.getFullYear(),start=new Date(y,3,14,12);
+  if(d<start)start=new Date(--y,3,14,12);
+  let n=Math.round((d-start)/864e5),m=0;
+  const leap=new Date(y+1,1,29).getMonth()==1;
+  const len=[31,31,31,31,31,31,30,30,30,30,leap?30:29,30];
+  while(n>=len[m])n-=len[m++];
+  return{d:n+1,m:BM[m],y:y-593};
+}
+const hf=new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura',{day:'numeric',month:'numeric',year:'numeric'});
+function hijri(d){
+  const p=Object.fromEntries(hf.formatToParts(add(d,adj)).map(x=>[x.type,x.value]));
+  return{d:+p.day,m:+p.month,y:parseInt(p.year)};
+}
+
+// ২০২৭: সরকারি প্রজ্ঞাপনের তালিকা (মাস-দিন)
+const H27={'1-24':'শবে বরাত','2-21':'শহীদ দিবস','3-5':'জুমাতুল বিদা','3-7':'শবে কদর','3-8':'ঈদুল ফিতরের ছুটি','3-9':'ঈদুল ফিতরের ছুটি','3-10':'ঈদুল ফিতর','3-11':'ঈদুল ফিতরের ছুটি','3-12':'ঈদুল ফিতরের ছুটি','3-26':'স্বাধীনতা দিবস','4-13':'চৈত্রসংক্রান্তি (শুধু ৩ পার্বত্য জেলা)','4-14':'পহেলা বৈশাখ','5-1':'মে দিবস','5-15':'ঈদুল আজহার ছুটি','5-16':'ঈদুল আজহার ছুটি','5-17':'ঈদুল আজহা','5-18':'ঈদুল আজহার ছুটি','5-19':'ঈদুল আজহার ছুটি','5-20':'বুদ্ধপূর্ণিমা ও ঈদের ছুটি','6-16':'আশুরা','8-5':'জুলাই গণ-অভ্যুত্থান দিবস','8-15':'ঈদে মিলাদুন্নবী','8-25':'জন্মাষ্টমী','10-9':'দুর্গাপূজা (মহানবমী)','10-10':'বিজয়া দশমী','11-7':'জাতীয় বিপ্লব ও সংহতি দিবস','12-16':'বিজয় দিবস','12-25':'বড়দিন'};
+const FIXED={'2-21':'শহীদ দিবস','3-26':'স্বাধীনতা দিবস','4-14':'পহেলা বৈশাখ','5-1':'মে দিবস','8-5':'জুলাই গণ-অভ্যুত্থান দিবস','11-7':'জাতীয় বিপ্লব ও সংহতি দিবস','12-16':'বিজয় দিবস','12-25':'বড়দিন'};
+function holiday(d){
+  const y=d.getFullYear(),k=(d.getMonth()+1)+'-'+d.getDate();
+  if(y==2027)return H27[k];
+  if(y<2027)return;
+  const out=[];
+  if(FIXED[k])out.push(FIXED[k]);
+  const h=hijri(d),is=(m,n)=>h.m==m&&h.d==n;
+  const eve=hijri(add(d,1)),after=hijri(add(d,-1));
+  if(is(10,1))out.push('ঈদুল ফিতর (সম্ভাব্য)');
+  else if((eve.m==10&&eve.d==1)||(after.m==10&&after.d==1))out.push('ঈদের ছুটি (সম্ভাব্য)');
+  if(is(12,10))out.push('ঈদুল আজহা (সম্ভাব্য)');
+  else if((eve.m==12&&eve.d==10)||(after.m==12&&after.d==10))out.push('ঈদের ছুটি (সম্ভাব্য)');
+  if(is(1,10))out.push('আশুরা (সম্ভাব্য)');
+  if(is(3,12))out.push('ঈদে মিলাদুন্নবী (সম্ভাব্য)');
+  return out.join(', ');
+}
+const mine=d=>events.filter(e=>{const[y,m,x]=e.date.split('-').map(Number);return e.type=='birth'?d.getMonth()+1==m&&d.getDate()==x&&d.getFullYear()>=y:e.date==key(d)});
+const full=d=>`${bn(d.getDate())} ${EM[d.getMonth()]} ${bn(d.getFullYear())}`;
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+
+function header(){
+  const t=add(new Date(),0),b=bangla(t),h=hijri(t),now=holiday(t);
+  let msg=now?'আজ ছুটি: '+now:'আজ সরকারি ছুটি নেই';
+  for(let i=1;i<800;i++){const d=add(t,i),n=holiday(d);if(n){msg+=`\nপরের ছুটি: ${n}, ${full(d)} (${bn(i)} দিন বাকি)`;break}}
+  $('top').replaceChildren(el('small',`${full(t)} | ${bn(b.d)} ${b.m} ${bn(b.y)} | ${bn(h.d)} ${HM[h.m-1]} ${bn(h.y)}`),el('div',msg));
+  $('top').style.whiteSpace='pre-line';
+}
+function render(){
+  header();
+  const y=view.getFullYear(),m=view.getMonth();
+  $('ms').value=m;$('ys').value=y;
+  const cells=[],rows=[];let count=0;
+  for(let i=new Date(y,m,1).getDay();i>0;i--)cells.push(el('span',''));
+  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+    const d=new Date(y,m,n,12),h=holiday(d),w=d.getDay();
+    const c=el('button','','day'+(w>4?' off':'')+(h?' hol off':'')+(key(d)==key(new Date())?' today':'')+(mine(d).length?' mine':''));
+    c.append(el('b',bn(n)),el('small',bn(bangla(d).d)),el('small',ar(hijri(d).d)));
+    c.onclick=()=>open(d);cells.push(c);
+    if(h){count++;rows.push(el('p',`${bn(n)} ${EM[m]}: ${h}`))}
+  }
+  $('cal').replaceChildren(...cells);
+  $('list').replaceChildren(el('h3',`এই মাসে সরকারি ছুটি ${bn(count)} দিন`),...rows);
+  if(y<2027)$('list').append(el('small','২০২৬ সালের ছুটির তালিকা এই অ্যাপে নেই।'));
+  if(y>2027)$('list').append(el('small','এই বছরের ছুটি অনুমান করা। পূজা ও পূর্ণিমার ছুটি এতে নেই।'));
+}
+
+const LN=window.Capacitor?.Plugins?.LocalNotifications;
+function times(e){
+  const[y,m,d]=e.date.split('-').map(Number),[h,min]=e.time.split(':').map(Number),now=new Date();
+  if(e.type!='birth')return[new Date(y,m-1,d,h,min)].filter(x=>x>now);
+  const s=Math.max(y,now.getFullYear());
+  return[0,1,2,3,4,5].map(i=>new Date(s+i,m-1,d,h,min)).filter(x=>x>now&&x.getMonth()==m-1);
+}
+async function schedule(e){
+  if(!e.time)return;
+  if(!LN){say('এই ভার্সনে অ্যালার্ম শুধু অ্যাপ খোলা থাকলে দেখাবে।');return}
+  const p=await LN.requestPermissions();
+  if(p.display!='granted'){say('নোটিফিকেশনের অনুমতি দিন');return}
+  await LN.schedule({notifications:times(e).map((at,i)=>({id:e.id*10+i,title:'রিমাইন্ডার',body:e.text,schedule:{at,allowWhileIdle:true}}))});
+}
+function open(d){
+  picked=d;const b=bangla(d),h=hijri(d);
+  $('dt').textContent=`${full(d)} | ${bn(b.d)} ${b.m} | ${bn(h.d)} ${HM[h.m-1]}`;
+  $('items').replaceChildren(...mine(d).map(e=>{
+    const r=el('div','','row'),x=el('button','মুছুন');
+    r.append(el('span',e.text+(e.time?' ⏰ '+bn(e.time):'')),x);
+    x.onclick=()=>{events=events.filter(q=>q!==e);write('events',events);LN?.cancel({notifications:[0,1,2,3,4,5].map(i=>({id:e.id*10+i}))});open(d);render()};
+    return r}));
+  $('dlg').hidden=false;
+}
+$('save').onclick=()=>{
+  const text=$('txt').value.trim();
+  if(!text){$('txt').focus();return}
+  const e={id:Math.floor(Date.now()/1000)%1e8,date:key(picked),text,type:$('type').value,time:$('time').value};
+  events.push(e);write('events',events);$('txt').value=$('time').value='';
+  $('dlg').hidden=true;render();schedule(e);
+};
+$('close').onclick=()=>$('dlg').hidden=true;
+setInterval(()=>{if(LN)return;const n=new Date();n.setSeconds(0,0);
+  events.filter(e=>e.time).forEach(e=>{if(mine(n).includes(e)&&e.time==n.toTimeString().slice(0,5)&&e.rang!=key(n)){e.rang=key(n);write('events',events);say('রিমাইন্ডার: '+e.text)}})},15000);
+
+'রবি সোম মঙ্গল বুধ বৃহ শুক্র শনি'.split(' ').forEach((w,i)=>$('week').append(el('b',w,i>4?'fri':'')));
+EM.forEach((n,i)=>$('ms').add(new Option(n,i)));
+for(let y=2026;y<=2038;y++)$('ys').add(new Option(bn(y),y));
+$('adj').value=adj;
+$('adj').onchange=e=>{adj=+e.target.value;write('adj',adj);render()};
+const go=(y,m)=>{const d=new Date(y,m,1);if(d.getFullYear()>=2026&&d.getFullYear()<=2038){view=d;render()}};
+$('ms').onchange=$('ys').onchange=()=>go(+$('ys').value,+$('ms').value);
+$('prev').onclick=()=>go(view.getFullYear(),view.getMonth()-1);
+$('next').onclick=()=>go(view.getFullYear(),view.getMonth()+1);
+$('now').onclick=()=>{view=new Date();render()};
+let sx,sy;$('cal').ontouchstart=e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY};
+$('cal').ontouchend=e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))go(view.getFullYear(),view.getMonth()+(dx<0?1:-1))};
+render();
+</script>
+</body>
+</html>
